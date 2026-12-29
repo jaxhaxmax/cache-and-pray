@@ -15,7 +15,9 @@ apples-to-apples benchmark of all **4 KV-cache compression paradigms** on both *
 
 accuracy alone lies about how KV compressors behave inside reasoning rollouts and RLVR.
 
-at `~0.31–0.38×` KV bytes on 3K-token `<think>` MATH-500 (`Qwen3-1.7B`, `N=150`, `max_new=3072`), **all four paradigms tie statistically on accuracy (`50.3%–54.0%` vs `53.17%` dense)** — yet their off-policy drift spans **`47×` in exact full-vocab KL (`0.0017 → 0.0806`), `50×` in `k3 KL`, `11×` in `p99 |log ρ|`, and `11×` in ESS**:
+at `~0.31–0.38×` KV bytes on 3K-token `<think>` MATH-500 (`Qwen3-1.7B`, `N=150`, `max_new=3072`), **all four paradigms tie statistically on accuracy (`50.3%–54.0%` vs `53.17%` dense)** — yet their off-policy drift spans **`46×` in exact full-vocab KL (`0.0017 → 0.0806`), `50×` in `k3 KL`, `11×` in `p99 |log ρ|`, and `11×` in ESS**:
+
+![4-Way Flagship Showdown](docs/plots/fig0_flagship_4way.png)
 
 | Method | `m_comp` | `M_eff` | `avg@4` | `Δ (p)` | `C→W` | `clip(±0.2)` | `k3 KL` | `p99 \|log ρ\|` | `Exact KL` | `ESS` | `MIS <0.2` | `Rec` | `32g Loop` |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -38,7 +40,7 @@ at `~0.31–0.38×` KV bytes on 3K-token `<think>` MATH-500 (`Qwen3-1.7B`, `N=15
 
 - **`KIVI` (`G=32`, asymmetric per-channel K / per-token V) sweeps every regime on both accuracy and drift.** holds full dense accuracy down to `INT3` (`0.250×`) on W1 GSM8K (`49.38%` vs `46.75%`, `p=0.228`), W2 `<think>` MATH-500 (`55.33%` vs `53.17%`, `p=0.161`), and W3 4K Recall (`68.0%` vs `66.0%`, `100%` NIAH), with flat `~3%` clipping across `3,072` tokens.
 - **Mode-1 on-policy drift can get fooled by repetition loops.** on W2, broken `quant_tq_4b` (`0.00%` acc, `99.8%` 32-gram loops) shows `11.67%` Mode-1 clip — nearly identical to healthy `quant_tq_4b_mse` (`52.83%` acc, `11.02%` clip) because it spikes to `45.1%` at `pos 64–256` then drops to `3.3%` once trapped in deterministic loops. Mode-2 teacher-forced exact KL catches it instantly (`3.4224` vs `0.0397`, `86×`).
-- **prompt protection rescues `R-KV` accuracy (`+17` to `+34 pts`), but not RLVR drift.** protecting prompts jumps W1 `R-KV 0.500` from `12.25% → 45.88%` (though leaving `56%` of short GSM8K caches uncompressed, `M_eff=0.778`) and W2 `R-KV 0.375` from `26.83% → 50.67%` (`0.500`: `35.33% → 52.50%`, `M_eff=0.532`). even with prompt protection, W2 `R-KV 0.500` has `28×` higher exact KL than `FP8` at the same `0.50×` budget, and `R-KV 0.375` has `47×` higher exact KL and `5.4×` lower ESS than `KIVI INT4`.
+- **prompt protection rescues `R-KV` accuracy (`+17` to `+34 pts`), but not RLVR drift.** protecting prompts jumps W1 `R-KV 0.500` from `12.25% → 45.88%` (though leaving `56%` of short GSM8K caches uncompressed, `M_eff=0.778`) and W2 `R-KV 0.375` from `26.83% → 50.67%` (`0.500`: `35.33% → 52.50%`, `M_eff=0.532`). even with prompt protection, W2 `R-KV 0.500` has `28×` higher exact KL than `FP8` at the same `0.50×` budget, and `R-KV 0.375` has `45×` higher exact KL and `5.4×` lower ESS than `KIVI INT4`.
 - **uniform `TurboQuant` QJL & `Qwen2.5` DC-bias cliffs.** spending 1 of 4 bits on QJL drops Stage-1 MSE from 4-bit to 3-bit plus QJL projection variance, raising Key rel L2 error `2.4×` (`9.3% → 22.7%` on `Qwen3-1.7B`) and crashing uniform `TQ-4` to `0.0%` on W2 & W3 while `TQ-4-mse` holds `52.8%` / `61.0%`. on `Qwen2.5-1.5B` (giant `k_proj.bias`), both uniform `TurboQuant` and uncalibrated `FP8` (`3.62%` W1 vs `53.67%` W2 / `67.0%` W3) collapse without per-channel min subtraction.
 - **OOD calibration split (`Palu` vs `SWAN`) & Pre-RoPE SVD.** WikiText-2 OOD calibration drops static `Palu 0.375` by `-27.2 pts` on W2 (`50.33% → 23.17%`, `MIS 100% → 0.8%`), while dynamic `SWAN` keeps accuracy (`50.50% → 55.17%`) and its rotation cuts drift `1.3×–1.6×` over unrotated top-`k`. Pre-RoPE G-LRD beats Post-RoPE SVD by `+41.3 pts` (W2) and `+61.0 pts` (W3).
 - **reasoning forks & self-correction pivots take extreme drift.** reflection pivots (`"Wait"`, `"Actually"`, `"Check"`, etc.) clip `2.4×–3.1×` worse than non-pivots across every paradigm, and rollout drift predicts `C→W` breakage up to `0.940` AUROC (`SWAN 0.375`).
@@ -80,7 +82,7 @@ uv sync
 # verify all 113 summary.json files & print headline stats ($0, ~1s)
 uv run python scripts/verify_results.py --results-root results
 
-# regenerate all 5 figures & markdown tables from results/ ($0, ~3s)
+# regenerate flagship fig0 + all 5 figures & markdown tables from results/ ($0, ~3s)
 uv run python scripts/make_plots.py --outputs-root results --plots-dir docs/plots
 
 # run the local 8-gate mathematical exactness suite ($0, ~2 min)
@@ -99,5 +101,5 @@ scripts/          step0_verify.py, run_benchmark.py, postprocess_results.py, mak
 modal_app.py      parallel detached Modal A100-80GB runner
 results/          all 113 final summary.json artifacts (W1: 39, W2: 33, W3: 41)
 docs/design/      pre-run literature survey, 3-pass red-team audit, and benchmark spec
-docs/plots/       fig1-fig5 and full markdown tables (table_w1_gsm8k, table_w2_math500, table_w3_recall4k)
+docs/plots/       fig0_flagship_4way, fig1-fig5, and full markdown tables (table_w1_gsm8k, table_w2_math500, table_w3_recall4k)
 ```
