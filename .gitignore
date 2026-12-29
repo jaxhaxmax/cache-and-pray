@@ -1,0 +1,21 @@
+# Python artifacts
+__pycache__/
+*.py[oc]
+build/
+dist/
+*.egg-info/
+
+# Virtual environments
+.venv/
+
+# Model weights, calibration bases, and heavy raw run artifacts
+*.pt
+*.pth
+*.safetensors
+*.npz
+*.jsonl
+outputs/
+
+# OS / editor
+.env
+.DS_Store

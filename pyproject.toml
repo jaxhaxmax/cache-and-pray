@@ -1,0 +1,25 @@
+[project]
+name = "cache-and-pray"
+version = "0.1.0"
+description = "Apples-to-apples benchmark of Eviction, Quantization, Low-Rank, and Coordinate Pruning KV-cache compression on Accuracy and Off-Policy Drift"
+requires-python = ">=3.11"
+dependencies = [
+    "accelerate>=1.10.0",
+    "datasets>=3.0.0",
+    "math-verify>=0.7.0",
+    "matplotlib>=3.9.0",
+    "modal>=0.73.0",
+    "numpy>=2.0.0",
+    "scipy>=1.14.0",
+    "sympy>=1.13.0",
+    "torch",
+    "transformers>=5.27.0",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu126" }
