@@ -1,16 +1,16 @@
-"""Step 0: Local $0 Mathematical & Systems Exactness Gates.
+"""Step 0: Local $0 Mathematical & Systems Sanity Checks.
 
 Run locally on CPU / RTX 3050 (Qwen2.5-0.5B-Instruct + optional Qwen3-1.7B smoke check)
-BEFORE spending a single dollar on Modal. Verifies all 8 strict invariants:
-  Gate 1: Calibration orthogonality ||U^T U - I||_inf < 1e-5 (SWAN + Palu G-LRD + Per-Head)
-  Gate 2: Exact RoPE invertibility max |un_rope(rope(k)) - k| < 1e-6
-  Gate 3: Exact TurboQuant math (Beta Lloyd-Max analytical match, Haar Pi orth, QJL unbiasedness)
-  Gate 4: Full-budget lossless fp32 equivalence (< 1e-4 max logit diff, identical greedy tokens)
-          across ALL 4 paradigms
-  Gate 5: Eviction exactness (permanent -inf mask == physical KV drop) + left-padding sink safety
-  Gate 6: Identical chunked flush schedule (s=4, b_min=64, C=32) + honest byte accounting
-  Gate 7: Two-stage W3 4K recall prefill compression (token 0 reads compressed cache!)
-  Gate 8: MATH-500 symbolic grader unit tests (math-verify + </think> handling) + Qwen3-1.7B check
+before spending Modal credits. Verifies all 8 exactness checks:
+  Check 1: Calibration orthogonality ||U^T U - I||_inf < 1e-5 (SWAN + Palu G-LRD + Per-Head)
+  Check 2: Exact RoPE invertibility max |un_rope(rope(k)) - k| < 1e-6
+  Check 3: Exact TurboQuant math (Beta Lloyd-Max analytical match, Haar Pi orth, QJL unbiasedness)
+  Check 4: Full-budget lossless fp32 equivalence (< 1e-4 max logit diff, identical greedy tokens)
+           across ALL 4 paradigms
+  Check 5: Eviction exactness (permanent -inf mask == physical KV drop) + left-padding sink safety
+  Check 6: Identical chunked flush schedule (s=4, b_min=64, C=32) + honest byte accounting
+  Check 7: Two-stage W3 4K recall prefill compression (token 0 reads compressed cache!)
+  Check 8: MATH-500 symbolic grader unit tests (math-verify + </think> handling) + Qwen3-1.7B check
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ from kvbench.rollout import generate_two_stage_recall, generate_with_telemetry, 
 from kvbench.workloads import build_4k_recall_workload, grade_exact_int, grade_math500
 
 
-def gate2_rope_invertibility() -> None:
+def check2_rope_invertibility() -> None:
     torch.manual_seed(0)
     k = torch.randn(2, 4, 37, 128, dtype=torch.float64)
     angles = torch.randn(2, 37, 64, dtype=torch.float64)
@@ -53,17 +53,17 @@ def gate2_rope_invertibility() -> None:
     k_rot = apply_rope_single(k, cos, sin)
     k_rec = un_apply_rope_single(k_rot, cos, sin)
     err = (k_rec - k).abs().max().item()
-    print(f"[Gate 2] RoPE inverse max err (fp64): {err:.3e}")
+    print(f"[Check 2] RoPE inverse max err (fp64): {err:.3e}")
     assert err < 1e-12, f"RoPE invertibility failed: {err}"
 
 
-def gate3_turboquant_math() -> None:
+def check3_turboquant_math() -> None:
     d_h = 128
     # 1. Check 1-bit Beta(128) Lloyd-Max centroids vs analytical Gaussian +-sqrt(2/(pi*d))
     c1 = compute_beta_lloyd_max_centroids(d_h, bits=1)
     theory = math.sqrt(2.0 / (math.pi * d_h))
     rel_err = abs(abs(float(c1[1])) - theory) / theory
-    print(f"[Gate 3a] Beta(128) 1-bit Lloyd-Max={c1[1]:.6f} vs Gauss theory={theory:.6f} (rel={rel_err:.4%})")
+    print(f"[Check 3a] Beta(128) 1-bit Lloyd-Max={c1[1]:.6f} vs Gauss theory={theory:.6f} (rel={rel_err:.4%})")
     assert rel_err < 0.01, f"Lloyd-Max centroid mismatch: {rel_err}"
 
     # 2. Check Haar orthogonality of Pi_K and Pi_V
@@ -71,7 +71,7 @@ def gate3_turboquant_math() -> None:
     eye = torch.eye(d_h)
     orth_k = (rt.pi_k.transpose(-1, -2) @ rt.pi_k - eye).abs().max().item()
     orth_v = (rt.pi_v.transpose(-1, -2) @ rt.pi_v - eye).abs().max().item()
-    print(f"[Gate 3b] TurboQuant Haar Pi orth err: K={orth_k:.2e}, V={orth_v:.2e}")
+    print(f"[Check 3b] TurboQuant Haar Pi orth err: K={orth_k:.2e}, V={orth_v:.2e}")
     assert orth_k < 1e-5 and orth_v < 1e-5
 
     # 3. Check QJL inner-product unbiasedness across 200 independent random QJL draws
@@ -87,7 +87,7 @@ def gate3_turboquant_math() -> None:
         est_sum += (q * k_q).sum(dim=-1)
     est_mean = est_sum / n_draws
     bias_rel = ((est_mean - true_ip).abs() / true_ip.abs().clamp(min=1.0)).mean().item()
-    print(f"[Gate 3c] TurboQuant-3b QJL MC mean relative inner-product bias ({n_draws} draws): {bias_rel:.4%}")
+    print(f"[Check 3c] TurboQuant-3b QJL MC mean relative inner-product bias ({n_draws} draws): {bias_rel:.4%}")
     assert bias_rel < 0.04, f"QJL dot-product bias too high: {bias_rel}"
 
     # 4. Check KIVI lossless at bits=16 and clean shapes at bits=4
@@ -98,10 +98,10 @@ def gate3_turboquant_math() -> None:
     k4 = fake_quant_kivi_k(k_t, bits=4, group_size=32)
     v4 = fake_quant_kivi_v(v_t, bits=4, group_size=32)
     assert torch.isfinite(k4).all() and torch.isfinite(v4).all()
-    print(f"[Gate 3d] KIVI INT4 rel L2 err: K={(k4-k_t).norm()/k_t.norm():.4f}, V={(v4-v_t).norm()/v_t.norm():.4f}")
+    print(f"[Check 3d] KIVI INT4 rel L2 err: K={(k4-k_t).norm()/k_t.norm():.4f}, V={(v4-v_t).norm()/v_t.norm():.4f}")
 
 
-def gate8_graders_and_metrics() -> None:
+def check8_graders_and_metrics() -> None:
     cases = [
         ("<think>let me check... 1/2 + 1/3 = 5/6</think>Therefore \\boxed{\\frac{5}{6}}.", "\\frac{5}{6}", True),
         ("Answer is \\boxed{0.5}.", "\\frac{1}{2}", True),
@@ -120,11 +120,11 @@ def gate8_graders_and_metrics() -> None:
     assert detect_repetition_loop(list(range(100)), ngram=16, min_repeats=3) is False
     bs = paired_bootstrap_diff(np.array([1, 1, 1, 0, 1]), np.array([1, 1, 1, 0, 1]), n_boot=500)
     assert abs(bs["diff"]) < 1e-12
-    print("[Gate 8a] Symbolic MATH-500 grader, exact int grader, loop detector, paired bootstrap PASSED.")
+    print("[Check 8a] Symbolic MATH-500 grader, exact int grader, loop detector, paired bootstrap PASSED.")
 
 
-def run_model_gates(model_name: str, check_qwen3_name: str | None = None) -> None:
-    print(f"\n=== Loading {model_name} on CPU (fp32) for exactness Gates 1, 4, 5, 6, 7 ===")
+def run_model_checks(model_name: str, check_qwen3_name: str | None = None) -> None:
+    print(f"\n=== Loading {model_name} on CPU (fp32) for checks 1, 4, 5, 6, 7 ===")
     t0 = time.time()
     tokenizer = AutoTokenizer.from_pretrained(model_name)
     tokenizer.padding_side = "left"
@@ -138,7 +138,7 @@ def run_model_gates(model_name: str, check_qwen3_name: str | None = None) -> Non
     )
     model_fp32.eval()
 
-    # Gate 1: Calibration orthogonality
+    # Check 1: Calibration orthogonality
     cal_texts = [
         "Solve: If a train travels 60 miles per hour for 2.5 hours, how far does it go? Step 1: 60 * 2.5 = 150 miles.",
         "Find the sum of the first 10 positive integers. Using n(n+1)/2 = 10*11/2 = 55.",
@@ -147,11 +147,11 @@ def run_model_gates(model_name: str, check_qwen3_name: str | None = None) -> Non
     ] * 2
     basis = calibrate_all_bases(model_fp32, tokenizer, cal_texts, max_length=128, batch_size=2, model_name=model_name)
     errs = basis.orthogonality_errors()
-    print("[Gate 1] Calibration orthogonality errors:", {k: f"{v:.2e}" for k, v in errs.items()})
+    print("[Check 1] Calibration orthogonality errors:", {k: f"{v:.2e}" for k, v in errs.items()})
     for k, v in errs.items():
         assert v < 1e-5, f"Orthogonality failed for {k}: {v}"
 
-    # Gate 4: Full-budget lossless fp32 equivalence across ALL 4 families (left-padded batch of 2!)
+    # Check 4: Full-budget lossless fp32 equivalence across ALL 4 families (left-padded batch of 2!)
     prompts = [
         "What is 17 * 23? Let us solve step by step:",
         "A bakery makes 120 croissants every morning and sells 75 before noon, then bakes 40 more. How many remain?",
@@ -204,11 +204,11 @@ def run_model_gates(model_name: str, check_qwen3_name: str | None = None) -> Non
         logits = torch.stack(out.logits, dim=1)
         max_diff = (logits - ref_logits).abs().max().item()
         same_toks = bool(torch.equal(out.sequences, ref_ids))
-        print(f"[Gate 4] {cfg.name:<22} | tokens_identical={same_toks} | max_logit_diff={max_diff:.3e}")
+        print(f"[Check 4] {cfg.name:<22} | tokens_identical={same_toks} | max_logit_diff={max_diff:.3e}")
         assert same_toks, f"Tokens diverged at full budget for {cfg.name}"
         assert max_diff < 5e-4, f"Logit diff too large at full budget for {cfg.name}: {max_diff}"
 
-    # Gate 5: Left-padding sink protection + eviction irreversibility + exactness vs physical drop
+    # Check 5: Left-padding sink protection + eviction irreversibility + exactness vs physical drop
     rkv_cfg = MethodConfig(name="evict_rkv_r0p5", family="eviction", method="evict_rkv", keep_ratio=0.5, rkv_lambda=0.1)
     first_valid = (enc["attention_mask"] == 1).to(torch.int64).argmax(dim=1).tolist()
     with kvbench_compression_mode(model_fp32, rkv_cfg, sched, basis=basis) as make_cache:
@@ -254,10 +254,10 @@ def run_model_gates(model_name: str, check_qwen3_name: str | None = None) -> Non
             phys_heads.append(torch.softmax(sc_p, dim=-1) @ v_phys)
         out_phys = torch.stack(phys_heads, dim=0).unsqueeze(0)
         evict_err = (out_masked - out_phys).abs().max().item()
-        print(f"[Gate 5] Eviction -inf mask vs physical KV drop max err: {evict_err:.3e} | sinks_intact=True")
+        print(f"[Check 5] Eviction -inf mask vs physical KV drop max err: {evict_err:.3e} | sinks_intact=True")
         assert evict_err < 1e-6
 
-    # Gate 6: Shared chunked schedule alignment across ALL 4 families (same compressed frontier!)
+    # Check 6: Shared chunked schedule alignment across ALL 4 families (same compressed frontier!)
     check_cfgs = [
         MethodConfig(name="evict_rkv_r0p5", family="eviction", method="evict_rkv", keep_ratio=0.5, rkv_lambda=0.1),
         MethodConfig(name="quant_kivi_int4", family="quantization", method="quant_kivi", bits=4, group_size=4),
@@ -284,9 +284,9 @@ def run_model_gates(model_name: str, check_qwen3_name: str | None = None) -> Non
     f0 = frontiers_seen[0][1]
     for name, f_val in frontiers_seen:
         assert f_val == f0, f"Schedule mismatch for {name}: {f_val} vs {f0}"
-    print(f"[Gate 6] All 4 families share IDENTICAL compressed frontiers on left-padded batch: {f0}")
+    print(f"[Check 6] All 4 families share IDENTICAL compressed frontiers on left-padded batch: {f0}")
 
-    # Gate 7: Two-stage W3 recall verification (query-agnostic & query-aware)
+    # Check 7: Two-stage W3 recall verification (query-agnostic & query-aware)
     w3_ex = build_4k_recall_workload(tokenizer, n_niah=1, n_vt=1, target_ctx_tokens=256, seed=42)[0]
     ctx_enc = tokenizer([w3_ex.context_text], return_tensors="pt")
     q_enc = tokenizer([w3_ex.question_text], return_tensors="pt", add_special_tokens=False)
@@ -315,7 +315,7 @@ def run_model_gates(model_name: str, check_qwen3_name: str | None = None) -> Non
             )
         dense_lp, _, _ = score_dense_telemetry(model_fp32, batch, temperature=1.0, do_sample=False, micro_batch_size=1)
         step0_diff = (dense_lp[0, 0] - batch.behavior_logprobs[0, 0]).abs().item()
-        print(f"[Gate 7] W3 two-stage (qaware={qa_flag}) | m_eff={batch.m_eff_per_item[0]:.3f} | step0 |log rho|={step0_diff:.4f}")
+        print(f"[Check 7] W3 two-stage (qaware={qa_flag}) | m_eff={batch.m_eff_per_item[0]:.3f} | step0 |log rho|={step0_diff:.4f}")
         assert batch.m_eff_per_item[0] < 0.90, "Context was not compressed before decode!"
 
     # Verify canonical byte accounting monotonic & well-formed
@@ -323,11 +323,11 @@ def run_model_gates(model_name: str, check_qwen3_name: str | None = None) -> Non
     for c in full_grid:
         mc = c.m_comp(128)
         assert 0.0 <= mc <= 1.0, f"Bad m_comp for {c.name}: {mc}"
-    print(f"[Gate 6b] Canonical grid verified: {len(full_grid)} configs, all m_comp in [0, 1].")
+    print(f"[Check 6b] Canonical grid verified: {len(full_grid)} configs, all m_comp in [0, 1].")
 
-    # Optional Gate 8b: Quick Qwen3-1.7B QK-Norm smoke check (bf16/fp32 on CPU/GPU)
+    # Optional Check 8b: Quick Qwen3-1.7B QK-Norm smoke check (bf16/fp32 on CPU/GPU)
     if check_qwen3_name:
-        print(f"\n=== [Gate 8b] Qwen3 QK-Norm smoke check on {check_qwen3_name} ===")
+        print(f"\n=== [Check 8b] Qwen3 QK-Norm smoke check on {check_qwen3_name} ===")
         q3_tok = AutoTokenizer.from_pretrained(check_qwen3_name)
         q3_tok.padding_side = "left"
         if q3_tok.pad_token_id is None:
@@ -353,9 +353,9 @@ def run_model_gates(model_name: str, check_qwen3_name: str | None = None) -> Non
                     q3_tok.eos_token_id, q3_tok.pad_token_id, c, max_new_tokens=16, do_sample=False
                 )
                 assert torch.isfinite(b.behavior_logprobs).all()
-        print("[Gate 8b] Qwen3-1.7B QK-Norm smoke check PASSED across all 4 families!")
+        print("[Check 8b] Qwen3-1.7B QK-Norm smoke check PASSED across all 4 families!")
 
-    print(f"\n=== ALL STEP 0 EXACTNESS GATES PASSED in {time.time() - t0:.1f}s! ===")
+    print(f"\n=== ALL STEP 0 SANITY CHECKS PASSED in {time.time() - t0:.1f}s! ===")
 
 
 def main() -> None:
@@ -364,10 +364,10 @@ def main() -> None:
     ap.add_argument("--check-qwen3", default="", help="Optional Qwen3 model path/id for QK-Norm smoke check")
     args = ap.parse_args()
 
-    gate2_rope_invertibility()
-    gate3_turboquant_math()
-    gate8_graders_and_metrics()
-    run_model_gates(args.model, check_qwen3_name=args.check_qwen3 or None)
+    check2_rope_invertibility()
+    check3_turboquant_math()
+    check8_graders_and_metrics()
+    run_model_checks(args.model, check_qwen3_name=args.check_qwen3 or None)
 
 
 if __name__ == "__main__":

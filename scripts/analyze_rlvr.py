@@ -1,8 +1,8 @@
-"""Compute deep RLVR & post-training diagnostics from raw per-token logs (tokens.npz + rollouts.jsonl).
+"""Compute RLVR & post-training metrics from raw per-token logs (tokens.npz + rollouts.jsonl).
 
 Outputs:
-  - results/rlvr_posttraining_audit.json  (compact summary committed to repo for $0 plot reproduction)
-  - docs/plots/table_rlvr_posttraining.md (clean Markdown summary table)
+  - results/rlvr_posttraining_metrics.json (compact summary committed to repo for $0 plot reproduction)
+  - docs/plots/table_rlvr_posttraining.md  (clean Markdown summary table)
 """
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ W1_FOCUS = [
 ]
 
 
-def _audit_config(cdir: Path, include_levels: bool = False) -> dict:
+def _analyze_config(cdir: Path, include_levels: bool = False) -> dict:
     summ = json.loads((cdir / "summary.json").read_text())
     rows = [json.loads(l) for l in (cdir / "rollouts.jsonl").read_text().splitlines() if l.strip()]
     z = np.load(cdir / "tokens.npz")
@@ -215,9 +215,9 @@ def _audit_config(cdir: Path, include_levels: bool = False) -> dict:
     return out
 
 
-def _write_markdown(audit: dict, out_path: Path) -> None:
+def _write_markdown(metrics: dict, out_path: Path) -> None:
     lines = [
-        "# RLVR & Post-Training Off-Policy Audit (W2 MATH-500 `<think>` & W1 GSM8K)",
+        "# RLVR & Post-Training Metrics (W2 MATH-500 `<think>` & W1 GSM8K)",
         "",
         "Derived directly from raw per-token `tokens.npz` and `rollouts.jsonl` logs (`$0` local post-processing).",
         "",
@@ -227,7 +227,7 @@ def _write_markdown(audit: dict, out_path: Path) -> None:
         "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
     ]
     for name in W2_FOCUS:
-        r = audit["w2_math500"].get(name)
+        r = metrics["w2_math500"].get(name)
         if not r:
             continue
         lines.append(
@@ -247,7 +247,7 @@ def _write_markdown(audit: dict, out_path: Path) -> None:
         "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
     ]
     for name in W1_FOCUS:
-        r = audit["w1_gsm8k"].get(name)
+        r = metrics["w1_gsm8k"].get(name)
         if not r:
             continue
         lines.append(
@@ -264,28 +264,28 @@ def _write_markdown(audit: dict, out_path: Path) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--raw-root", default="outputs/all", help="Directory containing raw w1_gsm8k/ and w2_math500/ outputs")
-    ap.add_argument("--out-json", default="results/rlvr_posttraining_audit.json")
+    ap.add_argument("--out-json", default="results/rlvr_posttraining_metrics.json")
     ap.add_argument("--out-md", default="docs/plots/table_rlvr_posttraining.md")
     args = ap.parse_args()
 
     raw = Path(args.raw_root)
-    audit = {"w2_math500": {}, "w1_gsm8k": {}}
+    metrics = {"w2_math500": {}, "w1_gsm8k": {}}
 
     for name in W2_FOCUS:
         cdir = raw / "w2_math500" / "configs" / name
         if (cdir / "tokens.npz").exists():
-            audit["w2_math500"][name] = _audit_config(cdir, include_levels=True)
+            metrics["w2_math500"][name] = _analyze_config(cdir, include_levels=True)
 
     for name in W1_FOCUS:
         cdir = raw / "w1_gsm8k" / "configs" / name
         if (cdir / "tokens.npz").exists():
-            audit["w1_gsm8k"][name] = _audit_config(cdir, include_levels=False)
+            metrics["w1_gsm8k"][name] = _analyze_config(cdir, include_levels=False)
 
     out_json = Path(args.out_json)
     out_json.parent.mkdir(parents=True, exist_ok=True)
-    out_json.write_text(json.dumps(audit, indent=2) + "\n")
-    _write_markdown(audit, Path(args.out_md))
-    print(f"Wrote RLVR audit JSON ({len(audit['w2_math500'])} W2 + {len(audit['w1_gsm8k'])} W1 configs) to {out_json}")
+    out_json.write_text(json.dumps(metrics, indent=2) + "\n")
+    _write_markdown(metrics, Path(args.out_md))
+    print(f"Wrote RLVR metrics JSON ({len(metrics['w2_math500'])} W2 + {len(metrics['w1_gsm8k'])} W1 configs) to {out_json}")
     print(f"Wrote RLVR Markdown table to {args.out_md}")
 
 

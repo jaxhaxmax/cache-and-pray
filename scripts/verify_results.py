@@ -1,4 +1,4 @@
-"""Zero-dollar verifier that audits all 113 persisted summary.json files and prints headline tables.
+"""Zero-dollar verifier that checks all 113 persisted summary.json files and prints headline tables.
 
 Usage:
     uv run python scripts/verify_results.py --results-root results
@@ -85,14 +85,14 @@ def main() -> None:
             f"32g={100*s['accuracy']['repetition_loop_32g_rate']:4.1f}%"
         )
 
-    rlvr_path = root / "rlvr_posttraining_audit.json"
+    rlvr_path = root / "rlvr_posttraining_metrics.json"
     if rlvr_path.exists():
         rlvr = json.loads(rlvr_path.read_text())
         rlvr_issues: list[str] = []
-        _check_finite(rlvr, "rlvr_posttraining_audit", rlvr_issues)
-        assert not rlvr_issues, f"RLVR audit NaN/Inf issues: {rlvr_issues[:10]}"
+        _check_finite(rlvr, "rlvr_posttraining_metrics", rlvr_issues)
+        assert not rlvr_issues, f"RLVR metrics NaN/Inf issues: {rlvr_issues[:10]}"
         print(
-            f"\n[OK] rlvr_posttraining_audit.json verified (0 NaN/Inf) | "
+            f"\n[OK] rlvr_posttraining_metrics.json verified (0 NaN/Inf) | "
             f"W2={len(rlvr.get('w2_math500', {}))} cfgs | W1={len(rlvr.get('w1_gsm8k', {}))} cfgs"
         )
         print("=== W2 RLVR Post-Training Diagnostics (Eff/GB, Geo-RS, 80/20 IcePop Fork Drop, Ghost Tokens) ===")

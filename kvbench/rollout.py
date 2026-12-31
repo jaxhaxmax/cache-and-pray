@@ -1,4 +1,4 @@
-"""Rollout generation, dense rescoring, two-stage 4K recall, Mode 2 teacher-forced audit, and layer probe."""
+"""Rollout generation, dense rescoring, two-stage 4K recall, Mode 2 teacher-forced check, and layer probe."""
 
 from __future__ import annotations
 
@@ -322,7 +322,7 @@ def run_teacher_forced_audit(
     batch_size: int = 16,
     temperature: float = 1.0,
 ) -> dict:
-    """Mode 2: Teacher-forced matched-trajectory audit on identical dense greedy prefixes.
+    """Mode 2: Teacher-forced matched-trajectory check on identical dense greedy prefixes.
 
     Steps a stock dense DynamicCache and a compressed UnifiedKVCache in lockstep token-by-token,
     computing exact full-vocabulary (152K) Forward KL, Reverse KL, JSD, TV, Top-1 flip rate,
