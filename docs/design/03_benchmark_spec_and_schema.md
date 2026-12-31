@@ -4,7 +4,7 @@
 
 ---
 
-## 1. Unified Fairness Contract (Applies to ALL Methods)
+## 1. Shared Fairness Rules (Applies to ALL Methods)
 
 1. **Identical Uncompressed Window & Flush Schedule:** `s = 4` true initial sink tokens (accounting for left-padding per sequence!) + `b_min = 64` trailing recent tokens flushed in **identical `C = 32` token chunks** whenever `uncompressed_recent == 96`. Every method compresses the exact same token indices on the exact same decode steps — zero buffer-size asymmetry (including KIVI `G=32` and chunked R-KV).
 2. **Uniform Per-Layer Budgets:** All 4 primary methods allocate uniform memory across layers (no PyramidKV, Fisher rank search, or mixed-precision layers), cleanly isolating compression *mechanisms* from orthogonal layer-budgeting tricks.
@@ -80,7 +80,7 @@ Let $\log \rho_t = \log \pi_{\text{dense}}(y_t \mid x, y_{<t}) - \log \pi_{\text
 14. **Failure Predictiveness (`KVDiagnosis`-style AUROC):**
     - AUROC of rollout `seq_mean_abs_log_rho` and `seq_max_abs_log_rho` predicting `C→W` accuracy failure.
 
-### Group D — Teacher-Forced Matched-Trajectory Audit (Mode 2: Zero Trajectory Confounding)
+### Group D — Teacher-Forced Matched-Trajectory Check (Mode 2: Zero Trajectory Confounding)
 Replayed step-by-step on **50 fixed dense greedy trajectories** (dense cache & compressed cache stepped in lockstep on identical prefix `y_dense_<t`):
 15. **Exact Full-Vocabulary Divergences:** `exact_forward_kl = KL(π_dense || π_comp)`, `exact_reverse_kl = KL(π_comp || π_dense)`, `exact_jsd`, `exact_tv_distance`.
 16. **Matched-Prefix Top-1 Flip Rate & Top-5 Overlap.**
@@ -104,18 +104,18 @@ Every `(workload, method, budget)` writes to disk & Modal volume (resumable per 
 
 | Stage | Workload / Model | Prompts × Rollouts | Context / Decode | Purpose | Est. Modal Time & Cost (`A100-80GB`) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Step 0** | Local exactness gates (`Qwen2.5-0.5B` + `Qwen3-1.7B` dry-run, RTX 3050 / CPU) | 4 prompts | `max_new=64` | Prove ALL 4 methods match dense `fp32` logits `< 1e-4` at full budget; prove permanent `-inf` eviction == physical tensor drop; prove `un_rope(rope(k)) == k`; test `math-verify` on 50 MATH-500 golds | `$0` (local) |
+| **Step 0** | Local sanity checks (`Qwen2.5-0.5B` + `Qwen3-1.7B` dry-run, RTX 3050 / CPU) | 4 prompts | `max_new=64` | Prove ALL 4 methods match dense `fp32` logits `< 1e-4` at full budget; prove permanent `-inf` eviction == physical tensor drop; prove `un_rope(rope(k)) == k`; test `math-verify` on 50 MATH-500 golds | `$0` (local) |
 | **W1** | **Short-CoT Math** (`Qwen2.5-1.5B-Instruct`, GSM8K, tight GQA `N_kv=2`) | `200` × (`G=4` + `1` greedy) | `max_new=512` (~350 tok) | Direct continuity with `SWAN-here-and-there`; full 36-config grid + Mode 2 exact KL | ~1.3 GPU-hrs (`~$3–$4`) |
 | **W2** | **Long-CoT `<think>`** (`Qwen3-1.7B`, MATH-500 stratified L1–5, wide GQA `N_kv=8` + QK-Norm) | `100` × (`G=4` + `1` greedy) | `max_new=3072` (~1.5K–3K tok) | **Main Event:** 24 core configs (+ targeted ablations & OOD cal check) + Mode 2 exact KL + Layer probe | ~3.5–4.5 GPU-hrs (`~$9–$12`) |
 | **W3** | **Prefill-Heavy 4K Recall** (`Qwen3-1.7B`, synthetic Multi-Key/Multi-Value Needle + Variable Tracking) | `100` prompts (greedy + answer KL) | `4096` ctx + `32` gen | Opposite regime (prefill-heavy exact retrieval) exposing paradigm × workload crossover; full 36 configs | ~0.4 GPU-hrs (`~$1`) |
 | **W4** | **Scale Verification Slice** (`Qwen3-8B`, MATH-500 `N=100` `G=2`+greedy + 4K Recall) | 6 configs at matched `~0.28–0.38×` | `max_new=2048` / `4096` | Verify paradigm ranking holds from 1.7B → 8B | ~1.0 GPU-hr (`~$2.50`) |
-| **Phase 2 (Gated)** | **Online GRPO Validation** (`Qwen2.5-1.5B` or `Qwen3-1.7B`) | 3 contrasting methods + dense (naive vs IcePop-TIS), 150 steps | Matched `~0.28–0.38×` | Only triggered AFTER Phase 1 reveals the sharpest divergence: directly prove drift metrics predict GRPO collapse & TIS recovery | ~6–8 GPU-hrs (`~$15–$20`, optional) |
+| **Phase 2 (Optional)** | **Online GRPO Validation** (`Qwen2.5-1.5B` or `Qwen3-1.7B`) | 3 contrasting methods + dense (naive vs IcePop-TIS), 150 steps | Matched `~0.28–0.38×` | Only triggered AFTER Phase 1 reveals the sharpest divergence: directly prove drift metrics predict GRPO collapse & TIS recovery | ~6–8 GPU-hrs (`~$15–$20`, optional) |
 
 **Total Phase 1 Estimated Cost:** **`~$16–$20`** across parallel Modal A100-80GB containers (wall-clock `< 1.5 hours` when fanned out across 4–6 parallel workers, with per-config checkpointing to Modal Volume!).
 
 ---
 
-## 5. Planned Marquee Figures (Designed Around the Metrics Above)
+## 5. Planned Figures (Designed Around the Metrics Above)
 
 1. **Fig 1 — The Dual Pareto Frontier (2×3 Grid):** Accuracy (`avg@4` / Recall) AND Off-Policy Drift (`clip_0.2%`, `k3_kl`, `exact_KL`) vs. honest Effective KV Bytes (`m_comp`) across all 4 paradigms + `dense` noise floor + `sliding_window` floor — side-by-side for Short CoT (GSM8K), Long `<think>` CoT (MATH-500), and 4K Multi-Needle Recall.
 2. **Fig 2 — Damage Fingerprints (2×2 Diagnostic Panel):**

@@ -1,7 +1,6 @@
-# 02 — Triple-Check Red-Team Audit of Every Benchmark Decision
+# 02 — Design Decisions & Bias Fixes
 
-*Every major methodological choice was audited in 3 passes before writing code:*
-*`Pass 1 (Initial Proposal)` → `Pass 2 (Hostile Reviewer #2 / X Reply-Guy Attack)` → `Pass 3 (Hardened Resolution)`.*
+*Notes on the main benchmark choices and the fairness edge cases caught before writing code.*
 
 ---
 
@@ -21,7 +20,7 @@
      - `m_comp`: asymptotic per-compressed-token byte ratio (including every scale, zero-point, L2 norm, 1-bit QJL sign, and sparse bitmap/CSR index!).
      - `M_eff(L)`: actual realized sequence-level byte ratio averaged over true uncompressed buffer tokens vs compressed tokens in every rollout.
   3. **Identical chunked compression schedule across ALL 4 paradigms (zero buffer-size bias!):** strictly `s = 4` initial sink tokens + `b_min = 64` trailing recent tokens flushed in **identical chunks of `C = 32` tokens** whenever `uncompressed_recent == 96` (`b_min + C`). At every single decode step `t`, every method (Eviction, KIVI with `G = 32`, TurboQuant, FP8, Palu, SWAN) has the **exact same uncompressed token count** (`64..95`, mean `79.5`) and compresses the **exact same token indices** on the exact same steps!
-  4. **Uniform per-layer budget contract:** all 4 primary paradigms use **uniform per-layer budgets** (no PyramidKV, no Palu Fisher per-layer rank search, no mixed-precision layers) so we strictly isolate the 4 compression *mechanisms* from orthogonal layer-allocation tricks.
+  4. **Uniform per-layer budgets:** all 4 primary paradigms use **uniform per-layer budgets** (no PyramidKV, no Palu Fisher per-layer rank search, no mixed-precision layers) so we strictly isolate the 4 compression *mechanisms* from orthogonal layer-allocation tricks.
   5. **Honest sparse metadata for SWAN:** plot SWAN using its tightest lossless encoding (**1-bit occupancy bitmap**: `k/d_h + 1/16`), AND report SWAN paper's exact **CSR-8b** (`(3k+2)/(2 d_h)`) alongside it in tables and optional overlay.
 
 ---
@@ -84,7 +83,7 @@
   - *"Hold on! If Eviction collapses into a repetitive loop ('so x = 1, so x = 1, ...'), those looping tokens are super predictable (low entropy), which can make Eviction's `mean |log ρ|` look ARTIFICIALLY LOW even while its accuracy died! Comparing drift across DIFFERENT method-generated strings is confounded!"*
 - **Pass 3 (Hardened Resolution — Dual Drift Protocol):**
   - **Mode 1 — On-Policy Rollout Drift (RLVR Ground Truth):** Score each method's own generated rollouts with dense $\pi_{\text{dense}}$. This is the EXACT importance ratio $\rho_t$ an online RLVR trainer (GRPO/PPO/TIS/IcePop) actually experiences!
-  - **Mode 2 — Teacher-Forced Matched-Trajectory Drift (Zero-Confounder Distribution Audit):** Take the **exact same dense-generated greedy trajectories** and replay them step-by-step under every compressed cache alongside a dense cache! Computes **exact full-vocabulary 152K-vocab `KL(π_dense || π_comp)`**, **`JSD`**, **`TV`**, **`top1_flip_rate`**, **`first_divergence_step`**, and **layer-wise attention output L2 error** on 100% identical prefixes!
+  - **Mode 2 — Teacher-Forced Matched-Trajectory Drift (Zero-Confounder Check):** Take the **exact same dense-generated greedy trajectories** and replay them step-by-step under every compressed cache alongside a dense cache! Computes **exact full-vocabulary 152K-vocab `KL(π_dense || π_comp)`**, **`JSD`**, **`TV`**, **`top1_flip_rate`**, **`first_divergence_step`**, and **layer-wise attention output L2 error** on 100% identical prefixes!
 
 ---
 

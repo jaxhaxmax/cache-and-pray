@@ -1,4 +1,4 @@
-# 01 — Literature Landscape & Whitespace Audit (2024–2026)
+# 01 — Literature Notes & Open Gaps (2024–2026)
 
 *Scratchpad and literature grounding for the 4-way KV-cache compression benchmark (Eviction vs. Quantization vs. Low-Rank vs. Coordinate Pruning — Accuracy × Off-Policy Drift).*
 
