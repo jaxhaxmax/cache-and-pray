@@ -1,4 +1,4 @@
-# RLVR & Post-Training Off-Policy Audit (W2 MATH-500 `<think>` & W1 GSM8K)
+# RLVR & Post-Training Metrics (W2 MATH-500 `<think>` & W1 GSM8K)
 
 Derived directly from raw per-token `tokens.npz` and `rollouts.jsonl` logs (`$0` local post-processing).
 
