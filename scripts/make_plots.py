@@ -1,4 +1,4 @@
-"""Generate the flagship 4-way hero figure + all 5 publication-grade figures & Markdown tables from benchmark outputs."""
+"""Generate the flagship 4-way hero figure + all 6 publication-grade figures & Markdown tables from benchmark outputs."""
 
 from __future__ import annotations
 
@@ -707,6 +707,200 @@ def plot_fig5_ablations(root: Path, out_path: Path) -> None:
     plt.close(fig)
 
 
+def plot_fig6_rlvr_posttraining(root: Path, out_path: Path) -> None:
+    """Fig 6: 2x2 RLVR & Post-Training Impact Audit (Eff/GB, 80/20 IcePop Lobotomy, Geo-RS, Ghost Tokens)."""
+    audit_path = root / "rlvr_posttraining_audit.json"
+    if not audit_path.exists():
+        return
+    audit = json.loads(audit_path.read_text())
+    w2 = audit["w2_math500"]
+    w1 = audit["w1_gsm8k"]
+
+    fig, axes = plt.subplots(2, 2, figsize=(14.4, 9.8))
+
+    # --- (a) Effective On-Policy RL Samples per GB of KV Cache: (1 / M_eff) * Token_ESS ---
+    ax = axes[0, 0]
+    eff_specs = [
+        ("quant_kivi_int3", "KIVI\nINT3\n(0.27×)", "#1d4ed8"),
+        ("quant_kivi_int4", "KIVI\nINT4\n(0.33×)", "#2563eb"),
+        ("quant_fp8", "FP8\nE4M3\n(0.52×)", "#0f172a"),
+        ("lowrank_palu_r0p375", "Palu\n0.375\n(0.39×)", "#7c3aed"),
+        ("evict_rkv_pprot_r0p500", "R-KV\npprot .50\n(0.53×)", "#b91c1c"),
+        ("evict_rkv_pprot_r0p375", "R-KV\npprot .38\n(0.42×)", "#dc2626"),
+        ("quant_tq_4b_mse", "TQ-4\nMSE\n(0.28×)", "#0e7490"),
+        ("prune_swan_k0p3125", "SWAN\n0.375\n(0.39×)", "#16a34a"),
+    ]
+    x = np.arange(len(eff_specs))
+    eff_vals = [w2[k]["eff_samples_per_gb"] for k, _, _ in eff_specs]
+    eff_cols = [c for _, _, c in eff_specs]
+    ax.axhspan(0.0, 1.0, color="#fee2e2", alpha=0.45, zorder=0)
+    ax.axhline(1.0, color="#111827", ls="--", lw=1.5, zorder=4)
+    bars = ax.bar(x, eff_vals, width=0.62, color=eff_cols, edgecolor="#111827", lw=0.7, zorder=3)
+    for bar, v in zip(bars, eff_vals):
+        ax.text(
+            bar.get_x() + bar.get_width() / 2,
+            v + 0.08,
+            f"{v:.2f}×",
+            ha="center",
+            va="bottom",
+            fontsize=8.6,
+            fontweight="bold",
+            color="#111827" if v >= 1.0 else "#991b1b",
+        )
+    ax.annotate(
+        "Dense bf16 = 1.00×  (red zone = worse than dense)",
+        xy=(5.5, 1.0),
+        xytext=(7.42, 1.62),
+        ha="right",
+        va="bottom",
+        fontsize=8.2,
+        fontweight="bold",
+        color="#7f1d1d",
+        bbox=dict(boxstyle="round,pad=0.25", facecolor="white", edgecolor="#fecaca", alpha=0.96),
+        arrowprops=dict(arrowstyle="->", color="#991b1b", lw=1.1, connectionstyle="arc3,rad=-0.12"),
+        zorder=5,
+    )
+    ax.set_xticks(x)
+    ax.set_xticklabels([lbl for _, lbl, _ in eff_specs], fontsize=7.8)
+    ax.set_ylim(0, 4.25)
+    ax.set_ylabel("Effective RL Samples / GB  [(1 / M_eff) × ESS]", fontsize=9.5, fontweight="bold")
+    ax.set_title("(a) Net Effective RL Samples per GB of KV VRAM (W2)", fontsize=10.8, fontweight="bold")
+    ax.grid(axis="y", alpha=0.35, zorder=1)
+    _clean_spines(ax)
+
+    # --- (b) 80/20 Rule Lobotomy: IcePop [0.5, 2.0] Drop Rate on Learning Tokens (W2) ---
+    ax = axes[0, 1]
+    b_specs = [
+        ("quant_kivi_int4", "Quant:\nKIVI INT4\n(0.31×)"),
+        ("lowrank_palu_r0p375", "Low-Rank:\nPalu 0.375\n(0.38×)"),
+        ("evict_rkv_pprot_r0p375", "Eviction:\nR-KV pprot\n(0.38×)"),
+        ("prune_swan_k0p3125", "Pruning:\nSWAN 0.375\n(0.38×)"),
+    ]
+    xb = np.arange(len(b_specs))
+    wb = 0.25
+    t20_ip = [100 * w2[k]["top20_h_icepop_drop"] for k, _ in b_specs]
+    h1_ip = [100 * w2[k]["high_h_ge_1_icepop_drop"] for k, _ in b_specs]
+    piv_ip = [100 * w2[k]["pivot_icepop_drop"] for k, _ in b_specs]
+    b1 = ax.bar(xb - wb, t20_ip, wb, label="Top-20% entropy (80/20 rule)", color="#475569", zorder=3)
+    b2 = ax.bar(xb, h1_ip, wb, label="High-H reasoning forks (H ≥ 1.0)", color="#dc2626", zorder=3)
+    b3 = ax.bar(xb + wb, piv_ip, wb, label="Self-correction pivots (Wait/Check)", color="#d97706", zorder=3)
+    for bars_g in (b1, b2, b3):
+        for bar in bars_g:
+            h = bar.get_height()
+            ax.text(bar.get_x() + bar.get_width() / 2, h + 0.9, f"{h:.1f}%", ha="center", va="bottom", fontsize=7.8, fontweight="bold")
+    ax.set_xticks(xb)
+    ax.set_xticklabels([lbl for _, lbl in b_specs], fontsize=8.8, fontweight="bold")
+    ax.set_ylim(0, 54)
+    ax.set_ylabel("Tokens Masked Out by IcePop [0.5, 2.0] (%)", fontsize=9.5, fontweight="bold")
+    ax.set_title("(b) 80/20 Rule Lobotomy: Learning Tokens Killed by IcePop (W2)", fontsize=10.8, fontweight="bold")
+    ax.legend(fontsize=8.0, loc="upper left", frameon=True)
+    ax.grid(axis="y", alpha=0.35, zorder=0)
+    _clean_spines(ax)
+
+    # --- (c) Sequence-Level Trust-Region Survival (verl Geo-RS +-1%) across W2 & W1 ---
+    ax = axes[1, 0]
+    c_specs = [
+        ("dense_bf16", "Dense\nbf16"),
+        ("quant_fp8", "FP8\nE4M3"),
+        ("quant_kivi_int4", "KIVI\nINT4"),
+        ("quant_kivi_int3", "KIVI\nINT3"),
+        ("lowrank_palu_r0p375", "Palu\n0.375"),
+        ("evict_rkv_pprot_r0p375", "R-KV\npprot"),
+        ("prune_swan_k0p3125", "SWAN\n0.375"),
+    ]
+    xc = np.arange(len(c_specs))
+    wc = 0.36
+    g_w2 = [100 * w2[k]["geors_1pct_survival"] for k, _ in c_specs]
+    g_w1 = [100 * w1[k]["geors_1pct_survival"] for k, _ in c_specs]
+    bc1 = ax.bar(xc - wc / 2, g_w2, wc, label="W2: 3K <think> MATH-500 (Qwen3-1.7B)", color="#1e3a8a", zorder=3)
+    bc2 = ax.bar(xc + wc / 2, g_w1, wc, label="W1: Short-CoT GSM8K (Qwen2.5-1.5B)", color="#93c5fd", edgecolor="#1e3a8a", lw=0.8, zorder=3)
+    for bars_g in (bc1, bc2):
+        for bar in bars_g:
+            h = bar.get_height()
+            lbl_s = f"{h:.0f}%" if (h == 0 or h >= 99.95 or (10 <= h < 99.5)) else f"{h:.1f}%"
+            ax.text(bar.get_x() + bar.get_width() / 2, h + 1.4, lbl_s, ha="center", va="bottom", fontsize=7.4, fontweight="bold")
+    ax.set_xticks(xc)
+    ax.set_xticklabels([lbl for _, lbl in c_specs], fontsize=8.6, fontweight="bold")
+    ax.set_ylim(0, 122)
+    ax.set_ylabel("Rollouts Surviving Geo-RS |mean log ρ| ≤ 0.01 (%)", fontsize=9.3, fontweight="bold")
+    ax.set_title("(c) Sequence-Level Trust Region Survival (verl Geo-RS ±1%)", fontsize=10.8, fontweight="bold")
+    ax.legend(fontsize=8.0, loc="upper right", frameon=True)
+    ax.grid(axis="y", alpha=0.35, zorder=0)
+    _clean_spines(ax)
+
+    # --- (d) One-Sided Left-Tail "Ghost Tokens" (rho < 0.05) vs Right Tail (rho > 20) on W2 ---
+    ax = axes[1, 1]
+    d_specs = [
+        ("quant_kivi_int4", "KIVI\nINT4"),
+        ("quant_kivi_int3", "KIVI\nINT3"),
+        ("lowrank_palu_r0p375", "Palu\n0.375"),
+        ("prune_swan_k0p3125", "SWAN\n0.375"),
+        ("evict_rkv_pprot_r0p375", "R-KV\npprot"),
+    ]
+    xd = np.arange(len(d_specs))
+    wd = 0.36
+    g_neg = [100 * w2[k]["ghost_neg_lt_m3"] for k, _ in d_specs]
+    g_pos = [100 * w2[k]["ghost_pos_gt_p3"] for k, _ in d_specs]
+    g_per = [w2[k]["ghost_neg_per_rollout"] for k, _ in d_specs]
+    bd1 = ax.bar(xd - wd / 2, g_neg, wd, label="Left tail: log ρ < -3  (ρ < 0.05, ghost tokens)", color="#b91c1c", zorder=3)
+    bd2 = ax.bar(xd + wd / 2, g_pos, wd, label="Right tail: log ρ > +3  (ρ > 20)", color="#0284c7", zorder=3)
+    for bar, v, per_r in zip(bd1, g_neg, g_per):
+        top_s = f"{v:.3f}%" if v < 0.05 else f"{v:.2f}%"
+        sub_s = f"(~{per_r:.1f}/seq)" if per_r >= 0.1 else "(~0/seq)"
+        ax.text(
+            bar.get_x() + bar.get_width() / 2,
+            v + 0.035,
+            f"{top_s}\n{sub_s}",
+            ha="center",
+            va="bottom",
+            fontsize=7.8,
+            fontweight="bold",
+            color="#7f1d1d",
+        )
+    for bar, v in zip(bd2, g_pos):
+        if v >= 0.005:
+            ax.text(bar.get_x() + bar.get_width() / 2, v + 0.03, f"{v:.3f}%", ha="center", va="bottom", fontsize=7.2, color="#0369a1")
+    ax.text(
+        0.04,
+        1.12,
+        "44×–84× skewed to the lower tail\n(DAPO Clip-Higher & upper TIS miss this)",
+        ha="left",
+        va="top",
+        fontsize=8.3,
+        style="italic",
+        color="#374151",
+        bbox=dict(boxstyle="round,pad=0.32", facecolor="#f9fafb", edgecolor="#d1d5db"),
+        zorder=5,
+    )
+    ax.set_xticks(xd)
+    ax.set_xticklabels([lbl for _, lbl in d_specs], fontsize=9.0, fontweight="bold")
+    ax.set_ylim(0, 1.85)
+    ax.set_ylabel("Share of All Generated Tokens (%)", fontsize=9.5, fontweight="bold")
+    ax.set_title("(d) Extreme Drift is One-Sided Left-Tail Ghost Tokens (W2)", fontsize=10.8, fontweight="bold")
+    ax.legend(fontsize=8.0, loc="upper left", frameon=True)
+    ax.grid(axis="y", alpha=0.35, zorder=0)
+    _clean_spines(ax)
+
+    fig.suptitle(
+        "What KV Compression Actually Does to RLVR Post-Training",
+        fontsize=14.8,
+        fontweight="bold",
+        y=0.98,
+    )
+    fig.text(
+        0.5,
+        0.938,
+        "Derived from raw per-token logs across W2 MATH-500 (3K <think>, Qwen3-1.7B) & W1 GSM8K (Qwen2.5-1.5B)",
+        ha="center",
+        fontsize=10.0,
+        color="#4b5563",
+    )
+    plt.tight_layout(rect=[0, 0, 1, 0.92])
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    plt.savefig(out_path, dpi=220)
+    plt.close(fig)
+
+
 def write_markdown_table(rows: list[dict], out_path: Path) -> None:
     """Write clean left-aligned Markdown results summary table with CSR-8b, exact M_eff, and 32g loops."""
     lines = [
@@ -762,6 +956,7 @@ def main() -> None:
     plot_fig0_flagship_4way(root, pdir / "fig0_flagship_4way.png")
     plot_fig1_dual_pareto(wl_dirs, pdir / "fig1_dual_pareto.png")
     plot_fig5_ablations(root, pdir / "fig5_ablations.png")
+    plot_fig6_rlvr_posttraining(root, pdir / "fig6_rlvr_posttraining.png")
 
     for tag, wl_dir in [("w1_gsm8k", root / "w1_gsm8k"), ("w2_math500", root / "w2_math500"), ("w3_recall4k", root / "w3_recall4k")]:
         rows = _load_workload_configs(wl_dir)
@@ -772,7 +967,7 @@ def main() -> None:
         plot_fig3_mode2_trajectory(rows, tag, pdir / f"fig3_mode2_{tag}.png")
         plot_fig4_layer_heatmap(rows, tag, pdir / f"fig4_layers_{tag}.png")
 
-    print(f"Saved flagship fig0 + all 5 figures and Markdown tables to {pdir}")
+    print(f"Saved flagship fig0 + all 6 figures and Markdown tables to {pdir}")
 
 
 if __name__ == "__main__":
