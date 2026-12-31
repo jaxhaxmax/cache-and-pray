@@ -17,7 +17,7 @@ accuracy alone lies about how KV compressors behave inside reasoning rollouts an
 
 at `~0.31–0.38×` KV bytes on 3K-token `<think>` MATH-500 (`Qwen3-1.7B`, `N=150`, `max_new=3072`), **all four paradigms tie statistically on accuracy (`50.3%–54.0%` vs `53.17%` dense)** — yet their off-policy drift spans **`46×` in exact full-vocab KL (`0.0017 → 0.0806`), `50×` in `k3 KL`, `11×` in `p99 |log ρ|`, and `11×` in ESS**:
 
-![4-Way Flagship Showdown](docs/plots/fig0_flagship_4way.png)
+![4-Way Summary](docs/plots/fig0_4way_summary.png)
 
 | Method | `m_comp` | `M_eff` | `avg@4` | `Δ (p)` | `C→W` | `clip(±0.2)` | `k3 KL` | `p99 \|log ρ\|` | `Exact KL` | `ESS` | `MIS <0.2` | `Rec` | `32g Loop` |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -47,7 +47,7 @@ at `~0.31–0.38×` KV bytes on 3K-token `<think>` MATH-500 (`Qwen3-1.7B`, `N=15
 - **4K recall query-peeking illusion.** compressing context *before* seeing the question drops W3 `R-KV 0.250` to `5.0%` vs `63.0%` (`+58 pts`) when allowed to peek at the question.
 
 ![Damage Fingerprints W2](docs/plots/fig2_fingerprints_w2_math500.png)
-![Mode 2 Trajectory Audit W2](docs/plots/fig3_mode2_w2_math500.png)
+![Mode 2 Matched-Prefix Drift W2](docs/plots/fig3_mode2_w2_math500.png)
 ![Layer Heatmap W2](docs/plots/fig4_layers_w2_math500.png)
 ![Key Ablations](docs/plots/fig5_ablations.png)
 
@@ -55,7 +55,7 @@ at `~0.31–0.38×` KV bytes on 3K-token `<think>` MATH-500 (`Qwen3-1.7B`, `N=15
 
 ## what this actually does to RLVR post-training
 
-mining all raw per-token `log_rho`, entropy, `<think>`, and pivot logs across W2 (`3K <think>`) and W1 (`GSM8K`) (`scripts/analyze_rlvr.py`, persisted in `results/rlvr_posttraining_audit.json`) connects that `46×` drift gap directly to modern 2025–2026 RLVR post-training algorithms:
+mining all raw per-token `log_rho`, entropy, `<think>`, and pivot logs across W2 (`3K <think>`) and W1 (`GSM8K`) (`scripts/analyze_rlvr.py`, persisted in `results/rlvr_posttraining_metrics.json`) connects that `46×` drift gap directly to modern 2025–2026 RLVR post-training algorithms:
 
 - **net effective RL samples per GB of KV VRAM (`(1 / M_eff) × ESS`) flips the memory math:** `KIVI INT3` (`3.59×`), `KIVI INT4` (`2.98×`), and `FP8` (`1.93×`) turn KV savings into real usable RL batch, while `Palu 0.375` drops to `1.23×`, `R-KV pprot 0.375` drops to `0.44×` (`2.3×` *worse* than dense `bf16`), and `SWAN 0.375` drops to `0.23×` (`4.3×` *worse* than dense `bf16`).
 - **the 80/20 rule lobotomy:** Wang et al. (NeurIPS 2025) showed the top-20% highest-entropy forking tokens drive RLVR reasoning gains. under `Palu`/`R-KV`/`SWAN`, `43%–54%` of top-20% tokens hit PPO clipping — and turning on IcePop `[0.5, 2.0]` to stabilize training masks out **`27.5%` (`Palu`), `41.2%` (`R-KV pprot`), and `43.8%` (`SWAN`) of high-entropy forks (`H ≥ 1.0`)** and `19%–21%` of self-correction pivots, vs **`0.89%` forks / `0.48%` pivots** under `KIVI INT4`.
@@ -63,15 +63,15 @@ mining all raw per-token `log_rho`, entropy, `<think>`, and pivot logs across W2
 - **98%+ of extreme drift is one-sided left-tail "ghost tokens" ($\rho_t < 0.05$):** by Gibbs' inequality, extreme `|log ρ| > 3` outliers are **`44×–84×` skewed negative** (`~37` ghost tokens/rollout on `R-KV pprot`, `~33` on `SWAN`, `~7` on `Palu`, vs `0.0` on `KIVI INT4`). upper-tail fixes like DAPO Clip-Higher (`1.28`) or one-sided upper TIS miss the real tail, and on active GRPO groups wrong rollouts (`A < 0`) carry even higher ghost-token rates (`1.79%` vs `1.56%` on `R-KV pprot`).
 - **`<think>` absorbs `1.6×–2.4×` higher drift than the final answer**, and under domain shift `Palu OOD` collapses to `1.7%` (`2/30` active GRPO groups) on MATH Level 5 — warning of mid-RL calibration rot for static SVD bases.
 
-![RLVR Post-Training Audit](docs/plots/fig6_rlvr_posttraining.png)
+![RLVR Post-Training Impact](docs/plots/fig6_rlvr_posttraining.png)
 
-full tables: [W1 GSM8K](docs/plots/table_w1_gsm8k.md) · [W2 MATH-500](docs/plots/table_w2_math500.md) · [W3 4K Recall](docs/plots/table_w3_recall4k.md) · [RLVR Post-Training Audit](docs/plots/table_rlvr_posttraining.md)
+full tables: [W1 GSM8K](docs/plots/table_w1_gsm8k.md) · [W2 MATH-500](docs/plots/table_w2_math500.md) · [W3 4K Recall](docs/plots/table_w3_recall4k.md) · [RLVR Post-Training Metrics](docs/plots/table_rlvr_posttraining.md)
 
 ---
 
-## workloads & fairness contract
+## workloads & fairness setup
 
-| Workload | Model & Architecture | Task & Sample Size | Generation & Audit |
+| Workload | Model & Architecture | Task & Sample Size | Generation & Mode 2 |
 | :--- | :--- | :--- | :--- |
 | **W1 (`w1_gsm8k`)** | `Qwen2.5-1.5B-Instruct` (`6:1` GQA, `N_kv=2`, `k_proj.bias`) | GSM8K test, `N=200` (`G=4` + greedy, `39` cfgs) | `T=0.8`, `max_new=512`, Mode-2 `50` dense greedy trajs |
 | **W2 (`w2_math500`)** | `Qwen3-1.7B` (`2:1` GQA, `N_kv=8`, QK-Norm, `<think>`) | MATH-500 stratified L1–5, `N=150` (`G=4` + greedy, `33` cfgs) | `T=0.6`, `max_new=3072`, Mode-2 `20` stratified trajs + 28-layer probe |
@@ -93,16 +93,16 @@ all `113` `summary.json` files are included in `results/` (`~3 MB`), so you can 
 ```bash
 uv sync
 
-# verify all 113 summary.json files + rlvr_posttraining_audit.json ($0, ~1s)
+# verify all 113 summary.json files + rlvr_posttraining_metrics.json ($0, ~1s)
 uv run python scripts/verify_results.py --results-root results
 
-# regenerate flagship fig0 + all 6 figures & markdown tables from results/ ($0, ~3s)
+# regenerate fig0-fig6 & markdown tables from results/ ($0, ~3s)
 uv run python scripts/make_plots.py --outputs-root results --plots-dir docs/plots
 
-# (optional, requires raw outputs/all/ tokens.npz) recompute rlvr_posttraining_audit.json ($0, ~10s)
-uv run python scripts/analyze_rlvr.py --raw-root outputs/all --out-json results/rlvr_posttraining_audit.json --out-md docs/plots/table_rlvr_posttraining.md
+# (optional, requires raw outputs/all/ tokens.npz) recompute rlvr_posttraining_metrics.json ($0, ~10s)
+uv run python scripts/analyze_rlvr.py --raw-root outputs/all --out-json results/rlvr_posttraining_metrics.json --out-md docs/plots/table_rlvr_posttraining.md
 
-# run the local 8-gate mathematical exactness suite ($0, ~2 min)
+# run the local sanity/exactness checks ($0, ~2 min)
 uv run python scripts/step0_verify.py --model Qwen/Qwen2.5-0.5B-Instruct --check-qwen3 Qwen/Qwen3-1.7B
 
 # re-run on Modal A100-80GB (detached, resumable per config)
@@ -116,7 +116,7 @@ uv run modal run --detach modal_app.py --mode single --workload w2_math500 --fam
 kvbench/          core library (config, quant_utils, calibration, cache, attention, rollout, workloads, metrics)
 scripts/          step0_verify.py, run_benchmark.py, postprocess_results.py, analyze_rlvr.py, make_plots.py, verify_results.py
 modal_app.py      parallel detached Modal A100-80GB runner
-results/          all 113 final summary.json artifacts (W1: 39, W2: 33, W3: 41) + rlvr_posttraining_audit.json
-docs/design/      pre-run literature survey, 3-pass red-team audit, and benchmark spec
-docs/plots/       fig0_flagship_4way, fig1-fig6, and full markdown tables (w1, w2, w3, rlvr_posttraining)
+results/          all 113 final summary.json artifacts (W1: 39, W2: 33, W3: 41) + rlvr_posttraining_metrics.json
+docs/design/      literature notes, design decisions, and benchmark spec
+docs/plots/       fig0_4way_summary, fig1-fig6, and full markdown tables (w1, w2, w3, rlvr_posttraining)
 ```
