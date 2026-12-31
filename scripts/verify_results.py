@@ -85,6 +85,35 @@ def main() -> None:
             f"32g={100*s['accuracy']['repetition_loop_32g_rate']:4.1f}%"
         )
 
+    rlvr_path = root / "rlvr_posttraining_audit.json"
+    if rlvr_path.exists():
+        rlvr = json.loads(rlvr_path.read_text())
+        rlvr_issues: list[str] = []
+        _check_finite(rlvr, "rlvr_posttraining_audit", rlvr_issues)
+        assert not rlvr_issues, f"RLVR audit NaN/Inf issues: {rlvr_issues[:10]}"
+        print(
+            f"\n[OK] rlvr_posttraining_audit.json verified (0 NaN/Inf) | "
+            f"W2={len(rlvr.get('w2_math500', {}))} cfgs | W1={len(rlvr.get('w1_gsm8k', {}))} cfgs"
+        )
+        print("=== W2 RLVR Post-Training Diagnostics (Eff/GB, Geo-RS, 80/20 IcePop Fork Drop, Ghost Tokens) ===")
+        for name in (
+            "dense_bf16",
+            "quant_fp8",
+            "quant_kivi_int4",
+            "quant_kivi_int3",
+            "lowrank_palu_r0p375",
+            "evict_rkv_pprot_r0p375",
+            "prune_swan_k0p3125",
+        ):
+            r = rlvr["w2_math500"][name]
+            print(
+                f"  {name:24s} | Eff/GB={r['eff_samples_per_gb']:4.2f}x | "
+                f"GeoRS={100*r['geors_1pct_survival']:5.1f}% | "
+                f"Top20_IP={100*r['top20_h_icepop_drop']:5.2f}% | "
+                f"Fork_IP={100*r['high_h_ge_1_icepop_drop']:5.2f}% | "
+                f"Ghost(<.05)={100*r['ghost_neg_lt_m3']:5.3f}% ({r['ghost_neg_per_rollout']:4.1f}/seq)"
+            )
+
 
 if __name__ == "__main__":
     main()
