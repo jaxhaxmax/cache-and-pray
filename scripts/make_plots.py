@@ -1,4 +1,4 @@
-"""Generate the flagship 4-way hero figure + all 6 publication-grade figures & Markdown tables from benchmark outputs."""
+"""Generate all benchmark figures (fig0-fig6) and Markdown summary tables from benchmark outputs."""
 
 from __future__ import annotations
 
@@ -110,8 +110,8 @@ def _group_by_series(rows: list[dict]) -> dict[str, list[dict]]:
     return out
 
 
-def plot_fig0_flagship_4way(root: Path, out_path: Path) -> None:
-    """Fig 0 (Flagship Hero): 4-Way Showdown on W2 MATH-500 <think> — Same Accuracy, 47x Different Drift."""
+def plot_fig0_4way_summary(root: Path, out_path: Path) -> None:
+    """Fig 0: 4-Way Showdown on W2 MATH-500 <think> — Same Accuracy, 46x Different Drift."""
     w2 = {r["config"]["name"]: r for r in _load_workload_configs(root / "w2_math500")}
     if not w2:
         return
@@ -545,7 +545,7 @@ def plot_fig3_mode2_trajectory(rows: list[dict], title: str, out_path: Path) -> 
 
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="upper center", ncol=4, fontsize=8.5, frameon=True, bbox_to_anchor=(0.5, 0.935))
-    fig.suptitle(f"Matched-Prefix Trajectory Audit (Mode 2) — {pretty_title}", fontsize=13.0, fontweight="bold", y=0.985)
+    fig.suptitle(f"Matched-Prefix Drift (Mode 2) — {pretty_title}", fontsize=13.0, fontweight="bold", y=0.985)
     plt.tight_layout(rect=[0, 0, 1, 0.83])
     out_path.parent.mkdir(parents=True, exist_ok=True)
     plt.savefig(out_path, dpi=220)
@@ -708,13 +708,13 @@ def plot_fig5_ablations(root: Path, out_path: Path) -> None:
 
 
 def plot_fig6_rlvr_posttraining(root: Path, out_path: Path) -> None:
-    """Fig 6: 2x2 RLVR & Post-Training Impact Audit (Eff/GB, 80/20 IcePop Lobotomy, Geo-RS, Ghost Tokens)."""
-    audit_path = root / "rlvr_posttraining_audit.json"
-    if not audit_path.exists():
+    """Fig 6: 2x2 RLVR & Post-Training Impact (Eff/GB, 80/20 IcePop Fork Drop, Geo-RS, Ghost Tokens)."""
+    metrics_path = root / "rlvr_posttraining_metrics.json"
+    if not metrics_path.exists():
         return
-    audit = json.loads(audit_path.read_text())
-    w2 = audit["w2_math500"]
-    w1 = audit["w1_gsm8k"]
+    metrics = json.loads(metrics_path.read_text())
+    w2 = metrics["w2_math500"]
+    w1 = metrics["w1_gsm8k"]
 
     fig, axes = plt.subplots(2, 2, figsize=(14.4, 9.8))
 
@@ -953,7 +953,7 @@ def main() -> None:
         "W2: MATH-500 <think> (Qwen3-1.7B)": root / "w2_math500",
         "W3: 4K Recall (Qwen3-1.7B)": root / "w3_recall4k",
     }
-    plot_fig0_flagship_4way(root, pdir / "fig0_flagship_4way.png")
+    plot_fig0_4way_summary(root, pdir / "fig0_4way_summary.png")
     plot_fig1_dual_pareto(wl_dirs, pdir / "fig1_dual_pareto.png")
     plot_fig5_ablations(root, pdir / "fig5_ablations.png")
     plot_fig6_rlvr_posttraining(root, pdir / "fig6_rlvr_posttraining.png")
@@ -967,7 +967,7 @@ def main() -> None:
         plot_fig3_mode2_trajectory(rows, tag, pdir / f"fig3_mode2_{tag}.png")
         plot_fig4_layer_heatmap(rows, tag, pdir / f"fig4_layers_{tag}.png")
 
-    print(f"Saved flagship fig0 + all 6 figures and Markdown tables to {pdir}")
+    print(f"Saved fig0-fig6 and Markdown tables to {pdir}")
 
 
 if __name__ == "__main__":
