@@ -2,12 +2,14 @@
 
 apples-to-apples benchmark of all **4 KV-cache compression paradigms** on both **task accuracy** and **token-level off-policy / RLVR distribution drift** ($\rho_t = \pi_{\text{dense}}(y_t) / \pi_{\text{comp}}(y_t)$).
 
+**full writeup:** [jayshukla.bearblog.dev/cache-and-pray-kv-compression-benchmark](https://jayshukla.bearblog.dev/cache-and-pray-kv-compression-benchmark/) · **sparked by:** [@KyrieBlunders on X](https://x.com/KyrieBlunders/status/2136361706276466840)
+
 1. **Eviction** — H2O (clean pre-softmax) & R-KV (NeurIPS 2025, both uniform `s=4` and prompt-protected)
 2. **Quantization** — FP8 E4M3, KIVI (`G=32`, INT8/4/3/2), & uniform-channel TurboQuant (ICLR 2026: Haar rotation + Beta Lloyd-Max + 1-bit QJL, plus MSE-only ablation)
 3. **Low-Rank** — Palu pre-RoPE activation-aware G-LRD SVD (+ per-head & post-RoPE SVD ablations)
 4. **Coordinate Pruning** — SWAN post-RoPE SVD rotation + per-token top-`k` pruning (+ unrotated ablation)
 
-**scale:** `113` configs (`39` W1 GSM8K + `33` W2 MATH-500 `<think>` + `41` W3 4K Recall), `67,850` rollouts, `65.14M` scored tokens (`62.86M` Mode-1 on-policy + `2.28M` Mode-2 exact 152K-vocab teacher-forced).
+**scale:** `113` configs (`39` W1 GSM8K + `33` W2 MATH-500 `<think>` + `41` W3 4K Recall), `67,850` rollouts, `65.14M` scored tokens (`62.86M` Mode-1 on-policy + `2.28M` Mode-2 exact 152K-vocab teacher-forced). **total compute:** `$133.28` metered on Modal `A100-80GB`.
 
 ---
 
@@ -34,6 +36,43 @@ at `~0.31–0.38×` KV bytes on 3K-token `<think>` MATH-500 (`Qwen3-1.7B`, `N=15
 
 ![Dual Pareto Frontier](docs/plots/fig1_dual_pareto.png)
 
+<details>
+<summary><strong>W1 GSM8K (Qwen2.5-1.5B, N=200) & W3 4K Recall (Qwen3-1.7B, N=100) summary tables</strong></summary>
+
+### W1: short-CoT GSM8K (`Qwen2.5-1.5B-Instruct`, `N=200`)
+
+| Method | `m_comp` | `M_eff` | `avg@4` | `greedy` | `clip(±0.2)` | `p99 \|log ρ\|` | `Exact KL` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `dense_bf16` | `1.000` | `1.000` | `46.75%` | `66.5%` | `0.23%` | `0.14` | `—` |
+| **`quant_kivi_int4`** | **`0.312`** | **`0.475`** | **`44.88%`** | **`65.0%`** | **`1.03%`** | **`0.21`** | **`0.0007`** |
+| `quant_kivi_int3` | `0.250` | `0.424` | `49.38%` | `67.0%` | `2.70%` | `0.38` | `0.0026` |
+| `quant_kivi_int2` | `0.188` | `0.375` | `45.50%` | `65.5%` | `8.18%` | `1.20` | `0.0171` |
+| `evict_rkv_pprot_r0p500` | `0.500` | `0.778` | `45.88%` | `60.0%` | `3.08%` | `0.59` | `0.0108` |
+| `evict_rkv_pprot_r0p375` | `0.375` | `0.725` | `43.12%` | `55.5%` | `4.25%` | `0.91` | `0.0168` |
+| `lowrank_palu_r0p375` | `0.375` | `0.525` | `39.50%` | `64.0%` | `9.01%` | `1.81` | `0.0331` |
+| `prune_swan_k0p3125` | `0.375` | `0.525` | `35.75%` | `60.5%` | `9.08%` | `1.48` | `0.0247` |
+| `evict_rkv_r0p375` *(unif)* | `0.375` | `0.513` | `10.12%` | `13.0%` | `10.78%` | `5.62` | `0.1244` |
+| `quant_fp8` | `0.500` | `0.630` | `3.62%` | `4.5%` | `36.02%` | `15.19` | `0.4312` |
+| `quant_tq_4b_mse` | `0.258` | `0.442` | `0.88%` | `0.5%` | `55.68%` | `15.88` | `2.1745` |
+
+### W3: 4K prefill recall (`Qwen3-1.7B`, `N=100`)
+
+| Method | `m_comp` | `overall` | `NIAH` | `3-hop VT` | `clip(±0.2)` | `k3 KL` | `p99 \|log ρ\|` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `dense_bf16` | `1.000` | `66.0%` | `100.0%` | `32.0%` | `0.09%` | `0.0004` | `0.12` |
+| `quant_fp8` | `0.500` | `67.0%` | `100.0%` | `34.0%` | `0.69%` | `0.0007` | `0.18` |
+| **`quant_kivi_int4`** | **`0.312`** | **`62.0%`** | **`100.0%`** | **`24.0%`** | **`1.12%`** | **`0.0014`** | **`0.21`** |
+| `quant_kivi_int3` | `0.250` | `68.0%` | `100.0%` | `36.0%` | `3.25%` | `0.0078` | `0.42` |
+| `quant_kivi_int2` | `0.188` | `63.0%` | `94.0%` | `32.0%` | `13.22%` | `0.0936` | `2.97` |
+| `lowrank_palu_r0p250` | `0.250` | `67.0%` | `100.0%` | `34.0%` | `14.41%` | `0.0481` | `1.83` |
+| `prune_swan_k0p3125` | `0.375` | `64.0%` | `98.0%` | `30.0%` | `11.97%` | `0.0286` | `1.15` |
+| `quant_tq_4b_mse` | `0.258` | `61.0%` | `94.0%` | `28.0%` | `17.44%` | `0.1121` | `3.52` |
+| `quant_tq_4b` *(+1b QJL)* | `0.262` | `0.0%` | `0.0%` | `0.0%` | `65.81%` | `1.9137` | `15.92` |
+| `evict_rkv_r0p250` *(fair)* | `0.250` | `5.0%` | `6.0%` | `4.0%` | `34.34%` | `0.4160` | `9.71` |
+| `evict_rkv_qaware_r0p250` | `0.250` | `63.0%` | `100.0%` | `26.0%` | `5.44%` | `0.0270` | `0.56` |
+
+</details>
+
 ---
 
 ## headline findings across all 3 workloads
@@ -58,7 +97,7 @@ at `~0.31–0.38×` KV bytes on 3K-token `<think>` MATH-500 (`Qwen3-1.7B`, `N=15
 mining all raw per-token `log_rho`, entropy, `<think>`, and pivot logs across W2 (`3K <think>`) and W1 (`GSM8K`) (`scripts/analyze_rlvr.py`, persisted in `results/rlvr_posttraining_metrics.json`) connects that `46×` drift gap directly to modern 2025–2026 RLVR post-training algorithms:
 
 - **net effective RL samples per GB of KV VRAM (`(1 / M_eff) × ESS`) flips the memory math:** `KIVI INT3` (`3.59×`), `KIVI INT4` (`2.98×`), and `FP8` (`1.93×`) turn KV savings into real usable RL batch, while `Palu 0.375` drops to `1.23×`, `R-KV pprot 0.375` drops to `0.44×` (`2.3×` *worse* than dense `bf16`), and `SWAN 0.375` drops to `0.23×` (`4.3×` *worse* than dense `bf16`).
-- **the 80/20 rule lobotomy:** Wang et al. (NeurIPS 2025) showed the top-20% highest-entropy forking tokens drive RLVR reasoning gains. under `Palu`/`R-KV`/`SWAN`, `43%–54%` of top-20% tokens hit PPO clipping — and turning on IcePop `[0.5, 2.0]` to stabilize training masks out **`27.5%` (`Palu`), `41.2%` (`R-KV pprot`), and `43.8%` (`SWAN`) of high-entropy forks (`H ≥ 1.0`)** and `19%–21%` of self-correction pivots, vs **`0.89%` forks / `0.48%` pivots** under `KIVI INT4`.
+- **the 80/20 rule lobotomy:** Wang et al. (NeurIPS 2025) showed the top-20% highest-entropy forking tokens drive RLVR reasoning gains. under `Palu`/`R-KV`/`SWAN`, `43%–54%` of top-20% tokens hit PPO clipping — and turning on IcePop `[0.5, 2.0]` (Ring-1T / Prime Intellect's `prime-rl` & `INTELLECT-3`) to stabilize training masks out **`27.5%` (`Palu`), `41.2%` (`R-KV pprot`), and `43.8%` (`SWAN`) of high-entropy forks (`H ≥ 1.0`)** and `19%–21%` of self-correction pivots, vs **`0.89%` forks / `0.48%` pivots** under `KIVI INT4` (also aligns with why `prime-rl` moved toward probability-difference masking `IPO` on rare tokens).
 - **sequence-level trust regions (`Geo-RS`, `Seq-MIS`, `Qwen3 GSPO`) reject 99–100% of non-KIVI rollouts:** on W2, `verl`'s `Geo-RS (±1%)` keeps **`99.8%` of `KIVI INT4`** and `74.0%` of `KIVI INT3`, vs **`0.2%` (`Palu 0.375`), `0.0%` (`R-KV pprot`), and `0.0%` (`SWAN`)** (and all three start `138×–495×` outside Qwen3 GSPO's `[-3e-4, +4e-4]` sequence clip bound at step 0).
 - **98%+ of extreme drift is one-sided left-tail "ghost tokens" ($\rho_t < 0.05$):** by Gibbs' inequality, extreme `|log ρ| > 3` outliers are **`44×–84×` skewed negative** (`~37` ghost tokens/rollout on `R-KV pprot`, `~33` on `SWAN`, `~7` on `Palu`, vs `0.0` on `KIVI INT4`). upper-tail fixes like DAPO Clip-Higher (`1.28`) or one-sided upper TIS miss the real tail, and on active GRPO groups wrong rollouts (`A < 0`) carry even higher ghost-token rates (`1.79%` vs `1.56%` on `R-KV pprot`).
 - **`<think>` absorbs `1.6×–2.4×` higher drift than the final answer**, and under domain shift `Palu OOD` collapses to `1.7%` (`2/30` active GRPO groups) on MATH Level 5 — warning of mid-RL calibration rot for static SVD bases.
@@ -119,4 +158,6 @@ modal_app.py      parallel detached Modal A100-80GB runner
 results/          all 113 final summary.json artifacts (W1: 39, W2: 33, W3: 41) + rlvr_posttraining_metrics.json
 docs/design/      literature notes, design decisions, and benchmark spec
 docs/plots/       fig0_4way_summary, fig1-fig6, and full markdown tables (w1, w2, w3, rlvr_posttraining)
+docs/assets/      origin tweet screenshot for the blog post
+LICENSE           MIT License
 ```
